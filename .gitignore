@@ -7,6 +7,15 @@ __pycache__/
 *.pkl
 *.pt
 *.pyc
+*.log
 input.txt
 env/
 venv/
+.venv/
+# training outputs: checkpoints and pictures
+out/
+out-*/
+# downloaded datasets, recreated by the prepare.py scripts and diffusion.py
+data/flickr8k/*.zip
+data/flickr8k/*.part
+data/mnist/

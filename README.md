@@ -1,234 +1,187 @@
+# transformer_foundation
 
-# nanoGPT
+Small, readable PyTorch implementations of four foundational models. Each one can be trained from this repo on a single consumer GPU.
 
-![nanoGPT](assets/nanogpt.jpg)
+| Model | What it does | Data | Code |
+| --- | --- | --- | --- |
+| **GPT** | writes text, one character or token at a time | Tiny Shakespeare | [model.py](model.py), [train.py](train.py), [sample.py](sample.py) |
+| **Vision Transformer (ViT)** | classifies images, reusing GPT's transformer block | CIFAR-10 at 16x16 | [vit.py](vit.py), [train_vit.py](train_vit.py), [predict_vit.py](predict_vit.py) |
+| **CLIP** | finds images that match a text query | Flickr8k | [clip.py](clip.py), [train_clip.py](train_clip.py), [search_clip.py](search_clip.py) |
+| **Diffusion (DDPM)** | draws handwritten digits from noise, using a small convolutional U-Net | MNIST | [diffusion.py](diffusion.py) |
 
+![Digits forming out of noise, one row per digit](assets/diffusion_denoising.png)
 
----
+*The diffusion model at work: each row starts as pure noise on the left and ends as a digit on the right.*
 
-**Update Nov 2025** nanoGPT has a new and improved cousin called [nanochat](https://github.com/karpathy/nanochat). It is very likely you meant to use/find nanochat instead. nanoGPT (this repo) is now very old and deprecated but I will leave it up for posterity.
+This project is built on Andrej Karpathy's [nanoGPT](https://github.com/karpathy/nanoGPT). The GPT code comes from there; the ViT, CLIP and diffusion models were added here.
 
----
+## Setup
 
-The simplest, fastest repository for training/finetuning medium-sized GPTs. It is a rewrite of [minGPT](https://github.com/karpathy/minGPT) that prioritizes teeth over education. Still under active development, but currently the file `train.py` reproduces GPT-2 (124M) on OpenWebText, running on a single 8XA100 40GB node in about 4 days of training. The code itself is plain and readable: `train.py` is a ~300-line boilerplate training loop and `model.py` a ~300-line GPT model definition, which can optionally load the GPT-2 weights from OpenAI. That's it.
+You need Python 3.10 or newer and git.
 
-![repro124m](assets/gpt2_124M_loss.png)
-
-Because the code is so simple, it is very easy to hack to your needs, train new models from scratch, or finetune pretrained checkpoints (e.g. biggest one currently available as a starting point would be the GPT-2 1.3B model from OpenAI).
-
-## install
-
+```sh
+git clone https://github.com/virtualadhikari1993/transformer_foundation.git
+cd transformer_foundation
+python -m venv .venv
 ```
-pip install torch numpy transformers datasets tiktoken wandb tqdm
+
+Activate the environment:
+
+```sh
+.venv\Scripts\activate         # Windows
+source .venv/bin/activate      # Linux and macOS
 ```
 
-Dependencies:
+**Windows with an NVIDIA GPU:** install the GPU build of PyTorch first, because the default Windows build is CPU-only. If this CUDA version does not suit your machine, pick another with the [PyTorch install selector](https://pytorch.org/get-started/locally/).
 
-- [pytorch](https://pytorch.org) <3
-- [numpy](https://numpy.org/install/) <3
--  `transformers` for huggingface transformers <3 (to load GPT-2 checkpoints)
--  `datasets` for huggingface datasets <3 (if you want to download + preprocess OpenWebText)
--  `tiktoken` for OpenAI's fast BPE code <3
--  `wandb` for optional logging <3
--  `tqdm` for progress bars <3
+```sh
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
+```
 
-## quick start
+Then, on every system:
 
-If you are not a deep learning professional and you just want to feel the magic and get your feet wet, the fastest way to get started is to train a character-level GPT on the works of Shakespeare. First, we download it as a single (1MB) file and turn it from raw text into one large stream of integers:
+```sh
+pip install -r requirements.txt
+```
+
+To check whether PyTorch sees your GPU:
+
+```sh
+python -c "import torch; print(torch.cuda.is_available())"
+```
+
+Run all commands below from the root of the repo. Datasets and trained checkpoints are not stored in git: the scripts download the data, and you train the models yourself.
+
+## Quick start
+
+### 1. GPT on Shakespeare
 
 ```sh
 python data/shakespeare_char/prepare.py
-```
-
-This creates a `train.bin` and `val.bin` in that data directory. Now it is time to train your GPT. The size of it very much depends on the computational resources of your system:
-
-**I have a GPU**. Great, we can quickly train a baby GPT with the settings provided in the [config/train_shakespeare_char.py](config/train_shakespeare_char.py) config file:
-
-```sh
-python train.py config/train_shakespeare_char.py
-```
-
-If you peek inside it, you'll see that we're training a GPT with a context size of up to 256 characters, 384 feature channels, and it is a 6-layer Transformer with 6 heads in each layer. On one A100 GPU this training run takes about 3 minutes and the best validation loss is 1.4697. Based on the configuration, the model checkpoints are being written into the `--out_dir` directory `out-shakespeare-char`. So once the training finishes we can sample from the best model by pointing the sampling script at this directory:
-
-```sh
+python train.py config/train_shakespeare_char.py --compile=False
 python sample.py --out_dir=out-shakespeare-char
 ```
 
-This generates a few samples, for example:
+On Linux you can leave out `--compile=False` for faster training.
 
-```
-ANGELO:
-And cowards it be strawn to my bed,
-And thrust the gates of my threats,
-Because he that ale away, and hang'd
-An one with him.
-
-DUKE VINCENTIO:
-I thank your eyes against it.
-
-DUKE VINCENTIO:
-Then will answer him to save the malm:
-And what have you tyrannous shall do this?
-
-DUKE VINCENTIO:
-If you have done evils of all disposition
-To end his power, the day of thrust for a common men
-That I leave, to fight with over-liking
-Hasting in a roseman.
-```
-
-lol  `¯\_(ツ)_/¯`. Not bad for a character-level model after 3 minutes of training on a GPU. Better results are quite likely obtainable by instead finetuning a pretrained GPT-2 model on this dataset (see finetuning section later).
-
-**I only have a macbook** (or other cheap computer). No worries, we can still train a GPT but we want to dial things down a notch. I recommend getting the bleeding edge PyTorch nightly ([select it here](https://pytorch.org/get-started/locally/) when installing) as it is currently quite likely to make your code more efficient. But even without it, a simple train run could look as follows:
+Without an NVIDIA GPU, train a smaller model on the CPU:
 
 ```sh
 python train.py config/train_shakespeare_char.py --device=cpu --compile=False --eval_iters=20 --log_interval=1 --block_size=64 --batch_size=12 --n_layer=4 --n_head=4 --n_embd=128 --max_iters=2000 --lr_decay_iters=2000 --dropout=0.0
-```
-
-Here, since we are running on CPU instead of GPU we must set both `--device=cpu` and also turn off PyTorch 2.0 compile with `--compile=False`. Then when we evaluate we get a bit more noisy but faster estimate (`--eval_iters=20`, down from 200), our context size is only 64 characters instead of 256, and the batch size only 12 examples per iteration, not 64. We'll also use a much smaller Transformer (4 layers, 4 heads, 128 embedding size), and decrease the number of iterations to 2000 (and correspondingly usually decay the learning rate to around max_iters with `--lr_decay_iters`). Because our network is so small we also ease down on regularization (`--dropout=0.0`). This still runs in about ~3 minutes, but gets us a loss of only 1.88 and therefore also worse samples, but it's still good fun:
-
-```sh
 python sample.py --out_dir=out-shakespeare-char --device=cpu
 ```
-Generates samples like this:
 
-```
-GLEORKEN VINGHARD III:
-Whell's the couse, the came light gacks,
-And the for mought you in Aut fries the not high shee
-bot thou the sought bechive in that to doth groan you,
-No relving thee post mose the wear
-```
-
-Not bad for ~3 minutes on a CPU, for a hint of the right character gestalt. If you're willing to wait longer, feel free to tune the hyperparameters, increase the size of the network, the context length (`--block_size`), the length of training, etc.
-
-Finally, on Apple Silicon Macbooks and with a recent PyTorch version make sure to add `--device=mps` (short for "Metal Performance Shaders"); PyTorch then uses the on-chip GPU that can *significantly* accelerate training (2-3X) and allow you to use larger networks. See [Issue 28](https://github.com/karpathy/nanoGPT/issues/28) for more.
-
-## reproducing GPT-2
-
-A more serious deep learning professional may be more interested in reproducing GPT-2 results. So here we go - we first tokenize the dataset, in this case the [OpenWebText](https://openwebtext2.readthedocs.io/en/latest/), an open reproduction of OpenAI's (private) WebText:
+### 2. Vision Transformer on CIFAR-10
 
 ```sh
-python data/openwebtext/prepare.py
+python data/cifar10/prepare.py
+python train_vit.py
+python predict_vit.py
 ```
 
-This downloads and tokenizes the [OpenWebText](https://huggingface.co/datasets/openwebtext) dataset. It will create a `train.bin` and `val.bin` which holds the GPT2 BPE token ids in one sequence, stored as raw uint16 bytes. Then we're ready to kick off training. To reproduce GPT-2 (124M) you'll want at least an 8X A100 40GB node and run:
+`predict_vit.py` draws test images in the terminal next to the model's guesses, so it needs a terminal with colour support. Add `--draw=False` to print only the guesses, or `--seed=1` to see other images.
+
+For better accuracy, train longer:
 
 ```sh
-torchrun --standalone --nproc_per_node=8 train.py config/train_gpt2.py
+python train_vit.py --max_iters=10000 --out_dir=out-vit-long
+python predict_vit.py --out_dir=out-vit-long
 ```
 
-This will run for about 4 days using PyTorch Distributed Data Parallel (DDP) and go down to loss of ~2.85. Now, a GPT-2 model just evaluated on OWT gets a val loss of about 3.11, but if you finetune it it will come down to ~2.85 territory (due to an apparent domain gap), making the two models ~match.
-
-If you're in a cluster environment and you are blessed with multiple GPU nodes you can make GPU go brrrr e.g. across 2 nodes like:
+### 3. CLIP on Flickr8k
 
 ```sh
-# Run on the first (master) node with example IP 123.456.123.456:
-torchrun --nproc_per_node=8 --nnodes=2 --node_rank=0 --master_addr=123.456.123.456 --master_port=1234 train.py
-# Run on the worker node:
-torchrun --nproc_per_node=8 --nnodes=2 --node_rank=1 --master_addr=123.456.123.456 --master_port=1234 train.py
+python data/flickr8k/prepare.py
+python train_clip.py
+python search_clip.py --query="a dog running on the beach"
 ```
 
-It is a good idea to benchmark your interconnect (e.g. iperf3). In particular, if you don't have Infiniband then also prepend `NCCL_IB_DISABLE=1` to the above launches. Your multinode training will work, but most likely _crawl_. By default checkpoints are periodically written to the `--out_dir`. We can sample from the model by simply `python sample.py`.
+The search result is saved as a picture in `out-clip/search.png`. Training starts from a pretrained [ResNet-18](https://docs.pytorch.org/vision/stable/models/generated/torchvision.models.resnet18.html) and [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2), which are downloaded on the first run. Allow about 3 GB of disk space for the data, and 2 GB of free memory to load it.
 
-Finally, to train on a single GPU simply run the `python train.py` script. Have a look at all of its args, the script tries to be very readable, hackable and transparent. You'll most likely want to tune a number of those variables depending on your needs.
+If you run out of GPU memory, try `--batch_size=64`.
 
-## baselines
-
-OpenAI GPT-2 checkpoints allow us to get some baselines in place for openwebtext. We can get the numbers as follows:
+### 4. Diffusion on MNIST
 
 ```sh
-$ python train.py config/eval_gpt2.py
-$ python train.py config/eval_gpt2_medium.py
-$ python train.py config/eval_gpt2_large.py
-$ python train.py config/eval_gpt2_xl.py
+python diffusion.py             # download MNIST, train, then draw samples
+python diffusion.py sample      # draw 64 random digits
+python diffusion.py sample 7    # draw 64 sevens
 ```
 
-and observe the following losses on train and val:
+Pictures are saved in `out-diffusion`.
 
-| model | params | train loss | val loss |
-| ------| ------ | ---------- | -------- |
-| gpt2 | 124M         | 3.11  | 3.12     |
-| gpt2-medium | 350M  | 2.85  | 2.84     |
-| gpt2-large | 774M   | 2.66  | 2.67     |
-| gpt2-xl | 1558M     | 2.56  | 2.54     |
+![Generated digits 0 to 9](assets/diffusion_digits.png)
 
-However, we have to note that GPT-2 was trained on (closed, never released) WebText, while OpenWebText is just a best-effort open reproduction of this dataset. This means there is a dataset domain gap. Indeed, taking the GPT-2 (124M) checkpoint and finetuning on OWT directly for a while reaches loss down to ~2.85. This then becomes the more appropriate baseline w.r.t. reproduction.
+## Data
 
-## finetuning
+Every dataset downloads automatically. The links are here in case you want to read about the data or fetch it by hand.
 
-Finetuning is no different than training, we just make sure to initialize from a pretrained model and train with a smaller learning rate. For an example of how to finetune a GPT on new text go to `data/shakespeare` and run `prepare.py` to download the tiny shakespeare dataset and render it into a `train.bin` and `val.bin`, using the OpenAI BPE tokenizer from GPT-2. Unlike OpenWebText this will run in seconds. Finetuning can take very little time, e.g. on a single GPU just a few minutes. Run an example finetuning like:
+| Dataset | Downloaded by | Download size | Source |
+| --- | --- | --- | --- |
+| Tiny Shakespeare | [data/shakespeare_char/prepare.py](data/shakespeare_char/prepare.py) | 1 MB | [input.txt](https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt) |
+| CIFAR-10 | [data/cifar10/prepare.py](data/cifar10/prepare.py) | 170 MB | [about](https://www.cs.toronto.edu/~kriz/cifar.html), [binary version](https://www.cs.toronto.edu/~kriz/cifar-10-binary.tar.gz) |
+| Flickr8k | [data/flickr8k/prepare.py](data/flickr8k/prepare.py) | 1.1 GB | [images](https://github.com/jbrownlee/Datasets/releases/download/Flickr8k/Flickr8k_Dataset.zip), [captions](https://github.com/jbrownlee/Datasets/releases/download/Flickr8k/Flickr8k_text.zip) |
+| MNIST | [diffusion.py](diffusion.py), on the first training run | 12 MB | [torchvision MNIST](https://docs.pytorch.org/vision/stable/generated/torchvision.datasets.MNIST.html) |
+| OpenWebText (optional) | [data/openwebtext/prepare.py](data/openwebtext/prepare.py) | very large: needs about 54 GB of disk space | [Hugging Face](https://huggingface.co/datasets/Skylion007/openwebtext) |
+
+OpenWebText is only for reproducing GPT-2, and needs `pip install datasets tqdm`.
+
+## Results
+
+From single runs on a laptop with an NVIDIA RTX 3050 (4 GB). Your numbers will vary a little.
+
+| Model | Parameters | Result | Training time |
+| --- | --- | --- | --- |
+| GPT, `config/train_shakespeare_char.py` | 10.65M | best validation loss 1.468 | not recorded |
+| ViT, default 3,000 steps | 2.67M | 63.0% test accuracy | not recorded |
+| ViT, 10,000 steps | 2.67M | 72.8% test accuracy | not recorded |
+| Diffusion, 10,000 steps | 2.29M | see the pictures above | 16 minutes |
+
+CLIP, after 3,000 steps (about 13 minutes), on the 1,000 Flickr8k test images. Recall@K is how often a correct match is among the K most similar results:
+
+| Direction | Recall@1 | Recall@5 | Recall@10 |
+| --- | --- | --- | --- |
+| text to image | 23.5% | 52.6% | 66.1% |
+| image to text | 29.8% | 58.8% | 70.7% |
+
+## Changing settings
+
+`train.py`, `sample.py` and the ViT and CLIP scripts list their settings at the top of the file. Override any of them with `--name=value`, for example:
 
 ```sh
-python train.py config/finetune_shakespeare.py
+python train_vit.py --batch_size=128 --n_layer=4
 ```
 
-This will load the config parameter overrides in `config/finetune_shakespeare.py` (I didn't tune them much though). Basically, we initialize from a GPT2 checkpoint with `init_from` and train as normal, except shorter and with a small learning rate. If you're running out of memory try decreasing the model size (they are `{'gpt2', 'gpt2-medium', 'gpt2-large', 'gpt2-xl'}`) or possibly decreasing the `block_size` (context length). The best checkpoint (lowest validation loss) will be in the `out_dir` directory, e.g. in `out-shakespeare` by default, per the config file. You can then run the code in `sample.py --out_dir=out-shakespeare`:
+`diffusion.py` has no command-line settings; edit the constants at the top of the file.
 
-```
-THEODORE:
-Thou shalt sell me to the highest bidder: if I die,
-I sell thee to the first; if I go mad,
-I sell thee to the second; if I
-lie, I sell thee to the third; if I slay,
-I sell thee to the fourth: so buy or sell,
-I tell thee again, thou shalt not sell my
-possession.
+## More GPT options
 
-JULIET:
-And if thou steal, thou shalt not sell thyself.
-
-THEODORE:
-I do not steal; I sell the stolen goods.
-
-THEODORE:
-Thou know'st not what thou sell'st; thou, a woman,
-Thou art ever a victim, a thing of no worth:
-Thou hast no right, no right, but to be sold.
-```
-
-Whoa there, GPT, entering some dark place over there. I didn't really tune the hyperparameters in the config too much, feel free to try!
-
-## sampling / inference
-
-Use the script `sample.py` to sample either from pre-trained GPT-2 models released by OpenAI, or from a model you trained yourself. For example, here is a way to sample from the largest available `gpt2-xl` model:
+To finetune GPT-2 on Shakespeare:
 
 ```sh
-python sample.py \
-    --init_from=gpt2-xl \
-    --start="What is the answer to life, the universe, and everything?" \
-    --num_samples=5 --max_new_tokens=100
+python data/shakespeare/prepare.py
+python train.py config/finetune_shakespeare.py --compile=False
+python sample.py --out_dir=out-shakespeare
 ```
 
-If you'd like to sample from a model you trained, use the `--out_dir` to point the code appropriately. You can also prompt the model with some text from a file, e.g. ```python sample.py --start=FILE:prompt.txt```.
+This config starts from GPT-2 XL, which needs a large GPU. On a smaller one, add `--init_from=gpt2`.
 
-## efficiency notes
+For reproducing GPT-2 (124M), multi-GPU training and the baselines, see the [nanoGPT README](https://github.com/karpathy/nanoGPT#readme). Those commands work here too.
 
-For simple model benchmarking and profiling, `bench.py` might be useful. It's identical to what happens in the meat of the training loop of `train.py`, but omits much of the other complexities.
+## Troubleshooting
 
-Note that the code by default uses [PyTorch 2.0](https://pytorch.org/get-started/pytorch-2.0/). At the time of writing (Dec 29, 2022) this makes `torch.compile()` available in the nightly release. The improvement from the one line of code is noticeable, e.g. cutting down iteration time from ~250ms / iter to 135ms / iter. Nice work PyTorch team!
+- **`torch.compile` errors, especially on Windows:** add `--compile=False` to `train.py`.
+- **"Torch not compiled with CUDA enabled":** you have the CPU-only build. Run `pip uninstall torch torchvision`, then follow the GPU step in [Setup](#setup), or pass `--device=cpu`.
+- **`FileNotFoundError` for a file in `data/`:** run that dataset's `prepare.py` first, from the root of the repo.
+- **`FileNotFoundError` for `ckpt.pt`:** train the model before sampling, predicting or searching.
 
-## todos
+## Papers
 
-- Investigate and add FSDP instead of DDP
-- Eval zero-shot perplexities on standard evals (e.g. LAMBADA? HELM? etc.)
-- Finetune the finetuning script, I think the hyperparams are not great
-- Schedule for linear batch size increase during training
-- Incorporate other embeddings (rotary, alibi)
-- Separate out the optim buffers from model params in checkpoints I think
-- Additional logging around network health (e.g. gradient clip events, magnitudes)
-- Few more investigations around better init etc.
+- GPT-2: [Language Models are Unsupervised Multitask Learners](https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf)
+- ViT: [An Image is Worth 16x16 Words](https://arxiv.org/abs/2010.11929)
+- CLIP: [Learning Transferable Visual Models From Natural Language Supervision](https://arxiv.org/abs/2103.00020)
+- Diffusion: [Denoising Diffusion Probabilistic Models](https://arxiv.org/abs/2006.11239)
 
-## troubleshooting
+## License
 
-Note that by default this repo uses PyTorch 2.0 (i.e. `torch.compile`). This is fairly new and experimental, and not yet available on all platforms (e.g. Windows). If you're running into related error messages try to disable this by adding `--compile=False` flag. This will slow down the code but at least it will run.
-
-For some context on this repository, GPT, and language modeling it might be helpful to watch my [Zero To Hero series](https://karpathy.ai/zero-to-hero.html). Specifically, the [GPT video](https://www.youtube.com/watch?v=kCc8FmEb1nY) is popular if you have some prior language modeling context.
-
-For more questions/discussions feel free to stop by **#nanoGPT** on Discord:
-
-[![](https://dcbadge.vercel.app/api/server/3zy8kqD9Cp?compact=true&style=flat)](https://discord.gg/3zy8kqD9Cp)
-
-## acknowledgements
-
-All nanoGPT experiments are powered by GPUs on [Lambda labs](https://lambdalabs.com), my favorite Cloud GPU provider. Thank you Lambda labs for sponsoring nanoGPT!
+MIT, see [LICENSE](LICENSE). The original nanoGPT code is copyright Andrej Karpathy. The datasets and pretrained weights have their own terms.

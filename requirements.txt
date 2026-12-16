@@ -1,0 +1,13 @@
+# PyTorch: for an NVIDIA GPU on Windows, install torch and torchvision first (see README.md)
+torch>=2.4
+torchvision>=0.19
+numpy
+requests
+tiktoken
+pillow
+transformers>=4.56
+
+# only needed for data/openwebtext/prepare.py:
+#   pip install datasets tqdm
+# only needed for train.py --wandb_log=True:
+#   pip install wandb
