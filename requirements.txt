@@ -7,6 +7,8 @@ tiktoken
 pillow
 transformers>=4.56
 
+# only needed for train_grpo.py and for testing its models (Python 3.11 or newer):
+#   pip install trl==1.20.0 peft
 # only needed for data/openwebtext/prepare.py:
 #   pip install datasets tqdm
 # only needed for train.py --wandb_log=True:

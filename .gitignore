@@ -19,3 +19,4 @@ out-*/
 data/flickr8k/*.zip
 data/flickr8k/*.part
 data/mnist/
+data/gsm8k/gsm8k.json

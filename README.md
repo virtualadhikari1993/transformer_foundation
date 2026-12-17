@@ -13,6 +13,8 @@ Small, readable PyTorch implementations of four foundational models. Each one ca
 
 *The diffusion model at work: each row starts as pure noise on the left and ends as a digit on the right.*
 
+There is also an experiment, [Mini-R1](#5-mini-r1-reinforcement-learning-on-gsm8k), which fine-tunes a small pretrained language model on school maths with reinforcement learning.
+
 This project is built on Andrej Karpathy's [nanoGPT](https://github.com/karpathy/nanoGPT). The GPT code comes from there; the ViT, CLIP and diffusion models were added here.
 
 ## Setup
@@ -112,6 +114,27 @@ Pictures are saved in `out-diffusion`.
 
 ![Generated digits 0 to 9](assets/diffusion_digits.png)
 
+### 5. Mini-R1: reinforcement learning on GSM8K
+
+Fine-tunes [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) with GRPO. The model writes several attempts at each question, a small program checks the final number, and the better attempts are made more likely. Needs an NVIDIA GPU, Python 3.11 or newer and two more libraries:
+
+```sh
+pip install trl==1.20.0 peft
+python data/gsm8k/prepare.py
+python sample_grpo.py                          # the untrained model: four attempts at one question
+python eval_grpo.py                            # accuracy and answer length before training
+python train_grpo.py                           # 200 steps
+python eval_grpo.py --model_name=out-grpo      # the same questions after training
+```
+
+The prompt and the rewards are in [grpo_rewards.py](grpo_rewards.py).
+
+To train on Google Colab instead, pack the code with the command below, then open [colab_grpo.ipynb](colab_grpo.ipynb) in Colab and follow the steps in it.
+
+```sh
+git archive --format=zip -o grpo_code.zip HEAD train_grpo.py eval_grpo.py sample_grpo.py grpo_rewards.py configurator.py data/gsm8k
+```
+
 ## Data
 
 Every dataset downloads automatically. The links are here in case you want to read about the data or fetch it by hand.
@@ -122,6 +145,7 @@ Every dataset downloads automatically. The links are here in case you want to re
 | CIFAR-10 | [data/cifar10/prepare.py](data/cifar10/prepare.py) | 170 MB | [about](https://www.cs.toronto.edu/~kriz/cifar.html), [binary version](https://www.cs.toronto.edu/~kriz/cifar-10-binary.tar.gz) |
 | Flickr8k | [data/flickr8k/prepare.py](data/flickr8k/prepare.py) | 1.1 GB | [images](https://github.com/jbrownlee/Datasets/releases/download/Flickr8k/Flickr8k_Dataset.zip), [captions](https://github.com/jbrownlee/Datasets/releases/download/Flickr8k/Flickr8k_text.zip) |
 | MNIST | [diffusion.py](diffusion.py), on the first training run | 12 MB | [torchvision MNIST](https://docs.pytorch.org/vision/stable/generated/torchvision.datasets.MNIST.html) |
+| GSM8K | [data/gsm8k/prepare.py](data/gsm8k/prepare.py) | 5 MB | [grade-school-math](https://github.com/openai/grade-school-math) |
 | OpenWebText (optional) | [data/openwebtext/prepare.py](data/openwebtext/prepare.py) | very large: needs about 54 GB of disk space | [Hugging Face](https://huggingface.co/datasets/Skylion007/openwebtext) |
 
 OpenWebText is only for reproducing GPT-2, and needs `pip install datasets tqdm`.
@@ -143,6 +167,17 @@ CLIP, after 3,000 steps (about 13 minutes), on the 1,000 Flickr8k test images. R
 | --- | --- | --- | --- |
 | text to image | 23.5% | 52.6% | 66.1% |
 | image to text | 29.8% | 58.8% | 70.7% |
+
+Mini-R1, on 200 validation questions. "Last number correct" ignores the answer format, so it is the fairer measure of maths skill:
+
+| | Untrained | After 20 steps (laptop) |
+| --- | --- | --- |
+| Right answer format | 27.0% | 98.5% |
+| Correct inside the `<answer>` tags | 18.0% | 45.0% |
+| Last number correct | 48.5% | 45.0% |
+| Average answer length | 168 tokens | 115 tokens |
+
+The model quickly learns the format, but not better maths. A separate run of 200 steps on a Colab T4 fixed 28 of the 200 questions and broke 23, which is too close to call an improvement.
 
 ## Changing settings
 
@@ -181,6 +216,13 @@ For reproducing GPT-2 (124M), multi-GPU training and the baselines, see the [nan
 - ViT: [An Image is Worth 16x16 Words](https://arxiv.org/abs/2010.11929)
 - CLIP: [Learning Transferable Visual Models From Natural Language Supervision](https://arxiv.org/abs/2103.00020)
 - Diffusion: [Denoising Diffusion Probabilistic Models](https://arxiv.org/abs/2006.11239)
+- Transformer: [Attention Is All You Need](https://arxiv.org/abs/1706.03762)
+- GRPO: [DeepSeekMath](https://arxiv.org/abs/2402.03300)
+- DeepSeek-R1: [Incentivizing Reasoning Capability in LLMs via Reinforcement Learning](https://arxiv.org/abs/2501.12948)
+- Dr. GRPO: [Understanding R1-Zero-Like Training: A Critical Perspective](https://arxiv.org/abs/2503.20783)
+- LoRA: [Low-Rank Adaptation of Large Language Models](https://arxiv.org/abs/2106.09685)
+- GSM8K: [Training Verifiers to Solve Math Word Problems](https://arxiv.org/abs/2110.14168)
+- Qwen2.5: [Technical Report](https://arxiv.org/abs/2412.15115)
 
 ## License
 
