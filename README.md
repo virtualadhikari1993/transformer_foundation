@@ -2,20 +2,21 @@
 
 Small, readable PyTorch implementations of four foundational models. Each one can be trained from this repo on a single consumer GPU.
 
-| Model | What it does | Data | Code |
+| Model | What it does | Data | Guide |
 | --- | --- | --- | --- |
-| **GPT** | writes text, one character or token at a time | Tiny Shakespeare | [model.py](model.py), [train.py](train.py), [sample.py](sample.py) |
-| **Vision Transformer (ViT)** | classifies images, reusing GPT's transformer block | CIFAR-10 at 16x16 | [vit.py](vit.py), [train_vit.py](train_vit.py), [predict_vit.py](predict_vit.py) |
-| **CLIP** | finds images that match a text query | Flickr8k | [clip.py](clip.py), [train_clip.py](train_clip.py), [search_clip.py](search_clip.py) |
-| **Diffusion (DDPM)** | draws handwritten digits from noise, using a small convolutional U-Net | MNIST | [diffusion.py](diffusion.py) |
+| **GPT** | writes text, one character or token at a time | Tiny Shakespeare | [docs/gpt.md](docs/gpt.md) |
+| **Vision Transformer (ViT)** | classifies images, reusing GPT's transformer block | CIFAR-10 at 16x16 | [docs/vit.md](docs/vit.md) |
+| **CLIP** | finds images that match a text query | Flickr8k | [docs/clip.md](docs/clip.md) |
+| **Diffusion (DDPM)** | draws handwritten digits from noise, using a small convolutional U-Net | MNIST | [docs/diffusion.md](docs/diffusion.md) |
+| **Mini-R1** (experiment) | fine-tunes a small pretrained language model on school maths with reinforcement learning | GSM8K | [docs/mini-r1.md](docs/mini-r1.md) |
+
+Each guide explains how the model works, how to run it step by step, what to expect, which settings to change and how to fix common problems.
 
 ![Digits forming out of noise, one row per digit](assets/diffusion_denoising.png)
 
 *The diffusion model at work: each row starts as pure noise on the left and ends as a digit on the right.*
 
-There is also an experiment, [Mini-R1](#5-mini-r1-reinforcement-learning-on-gsm8k), which fine-tunes a small pretrained language model on school maths with reinforcement learning.
-
-This project is built on Andrej Karpathy's [nanoGPT](https://github.com/karpathy/nanoGPT). The GPT code comes from there; the ViT, CLIP and diffusion models were added here.
+This project is built on Andrej Karpathy's [nanoGPT](https://github.com/karpathy/nanoGPT). The GPT code comes from there; the ViT, CLIP and diffusion models and Mini-R1 were added here.
 
 ## Setup
 
@@ -56,7 +57,9 @@ Run all commands below from the root of the repo. Datasets and trained checkpoin
 
 ## Quick start
 
-### 1. GPT on Shakespeare
+These are the shortest versions. Follow the guides for the details, including how to run without an NVIDIA GPU.
+
+**GPT** ([guide](docs/gpt.md)). On Linux you can leave out `--compile=False` for faster training.
 
 ```sh
 python data/shakespeare_char/prepare.py
@@ -64,16 +67,7 @@ python train.py config/train_shakespeare_char.py --compile=False
 python sample.py --out_dir=out-shakespeare-char
 ```
 
-On Linux you can leave out `--compile=False` for faster training.
-
-Without an NVIDIA GPU, train a smaller model on the CPU:
-
-```sh
-python train.py config/train_shakespeare_char.py --device=cpu --compile=False --eval_iters=20 --log_interval=1 --block_size=64 --batch_size=12 --n_layer=4 --n_head=4 --n_embd=128 --max_iters=2000 --lr_decay_iters=2000 --dropout=0.0
-python sample.py --out_dir=out-shakespeare-char --device=cpu
-```
-
-### 2. Vision Transformer on CIFAR-10
+**Vision Transformer** ([guide](docs/vit.md))
 
 ```sh
 python data/cifar10/prepare.py
@@ -81,16 +75,7 @@ python train_vit.py
 python predict_vit.py
 ```
 
-`predict_vit.py` draws test images in the terminal next to the model's guesses, so it needs a terminal with colour support. Add `--draw=False` to print only the guesses, or `--seed=1` to see other images.
-
-For better accuracy, train longer:
-
-```sh
-python train_vit.py --max_iters=10000 --out_dir=out-vit-long
-python predict_vit.py --out_dir=out-vit-long
-```
-
-### 3. CLIP on Flickr8k
+**CLIP** ([guide](docs/clip.md)). Downloads 1.1 GB of photos.
 
 ```sh
 python data/flickr8k/prepare.py
@@ -98,41 +83,21 @@ python train_clip.py
 python search_clip.py --query="a dog running on the beach"
 ```
 
-The search result is saved as a picture in `out-clip/search.png`. Training starts from a pretrained [ResNet-18](https://docs.pytorch.org/vision/stable/models/generated/torchvision.models.resnet18.html) and [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2), which are downloaded on the first run. Allow about 3 GB of disk space for the data, and 2 GB of free memory to load it.
-
-If you run out of GPU memory, try `--batch_size=64`.
-
-### 4. Diffusion on MNIST
+**Diffusion** ([guide](docs/diffusion.md))
 
 ```sh
 python diffusion.py             # download MNIST, train, then draw samples
-python diffusion.py sample      # draw 64 random digits
 python diffusion.py sample 7    # draw 64 sevens
 ```
 
-Pictures are saved in `out-diffusion`.
-
-![Generated digits 0 to 9](assets/diffusion_digits.png)
-
-### 5. Mini-R1: reinforcement learning on GSM8K
-
-Fine-tunes [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) with GRPO. The model writes several attempts at each question, a small program checks the final number, and the better attempts are made more likely. Needs an NVIDIA GPU, Python 3.11 or newer and two more libraries:
+**Mini-R1** ([guide](docs/mini-r1.md)). Needs an NVIDIA GPU and Python 3.11 or newer. It can also run on Google Colab.
 
 ```sh
 pip install trl==1.20.0 peft
 python data/gsm8k/prepare.py
-python sample_grpo.py                          # the untrained model: four attempts at one question
-python eval_grpo.py                            # accuracy and answer length before training
-python train_grpo.py                           # 200 steps
-python eval_grpo.py --model_name=out-grpo      # the same questions after training
-```
-
-The prompt and the rewards are in [grpo_rewards.py](grpo_rewards.py).
-
-To train on Google Colab instead, pack the code with the command below, then open [colab_grpo.ipynb](colab_grpo.ipynb) in Colab and follow the steps in it.
-
-```sh
-git archive --format=zip -o grpo_code.zip HEAD train_grpo.py eval_grpo.py sample_grpo.py grpo_rewards.py configurator.py data/gsm8k
+python eval_grpo.py                            # before training
+python train_grpo.py
+python eval_grpo.py --model_name=out-grpo      # after training
 ```
 
 ## Data
@@ -159,29 +124,13 @@ From single runs on a laptop with an NVIDIA RTX 3050 (4 GB). Your numbers will v
 | GPT, `config/train_shakespeare_char.py` | 10.65M | best validation loss 1.468 | not recorded |
 | ViT, default 3,000 steps | 2.67M | 63.0% test accuracy | not recorded |
 | ViT, 10,000 steps | 2.67M | 72.8% test accuracy | not recorded |
-| Diffusion, 10,000 steps | 2.29M | see the pictures above | 16 minutes |
-
-CLIP, after 3,000 steps (about 13 minutes), on the 1,000 Flickr8k test images. Recall@K is how often a correct match is among the K most similar results:
-
-| Direction | Recall@1 | Recall@5 | Recall@10 |
-| --- | --- | --- | --- |
-| text to image | 23.5% | 52.6% | 66.1% |
-| image to text | 29.8% | 58.8% | 70.7% |
-
-Mini-R1, on 200 validation questions. "Last number correct" ignores the answer format, so it is the fairer measure of maths skill:
-
-| | Untrained | After 20 steps (laptop) |
-| --- | --- | --- |
-| Right answer format | 27.0% | 98.5% |
-| Correct inside the `<answer>` tags | 18.0% | 45.0% |
-| Last number correct | 48.5% | 45.0% |
-| Average answer length | 168 tokens | 115 tokens |
-
-The model quickly learns the format, but not better maths. A separate run of 200 steps on a Colab T4 fixed 28 of the 200 questions and broke 23, which is too close to call an improvement.
+| CLIP, 3,000 steps | 34.12M, of which 12.17M trained | 23.5% text to image Recall@1 ([all scores](docs/clip.md#what-to-expect)) | about 13 minutes |
+| Diffusion, 10,000 steps | 2.29M | [generated digits](docs/diffusion.md#what-to-expect) | 16 minutes |
+| Mini-R1, 20 steps | 0.5B, mostly frozen | learned the answer format, but no better at maths ([details](docs/mini-r1.md#what-to-expect)) | about 12 minutes |
 
 ## Changing settings
 
-`train.py`, `sample.py` and the ViT and CLIP scripts list their settings at the top of the file. Override any of them with `--name=value`, for example:
+All scripts except `diffusion.py` list their settings at the top of the file. Override any of them with `--name=value`, for example:
 
 ```sh
 python train_vit.py --batch_size=128 --n_layer=4
@@ -189,19 +138,7 @@ python train_vit.py --batch_size=128 --n_layer=4
 
 `diffusion.py` has no command-line settings; edit the constants at the top of the file.
 
-## More GPT options
-
-To finetune GPT-2 on Shakespeare:
-
-```sh
-python data/shakespeare/prepare.py
-python train.py config/finetune_shakespeare.py --compile=False
-python sample.py --out_dir=out-shakespeare
-```
-
-This config starts from GPT-2 XL, which needs a large GPU. On a smaller one, add `--init_from=gpt2`.
-
-For reproducing GPT-2 (124M), multi-GPU training and the baselines, see the [nanoGPT README](https://github.com/karpathy/nanoGPT#readme). Those commands work here too.
+Each guide lists the settings that are most useful to change.
 
 ## Troubleshooting
 
